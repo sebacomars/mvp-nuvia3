@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reflexión del día - Grabación de Audio</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+  .container {
+    background: white;
+    border-radius: 20px;
+    padding: 40px;
+    max-width: 500px;
+    width: 100%;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+  }
+  h1 {
+    color: #333;
+    font-size: 24px;
+    margin-bottom: 10px;
+    text-align: center;
+  }
+  .question {
+    color: #666;
+    font-size: 16px;
+    line-height: 1.6;
+    margin-bottom: 30px;
+    text-align: center;
+    padding: 20px;
+    background: #f8f9fa;
+    border-radius: 10px;
+  }
+  .question strong {
+    color: #667eea;
+    display: block;
+    margin-bottom: 10px;
+  }
+  .btn {
+    width: 100%;
+    padding: 18px;
+    font-size: 18px;
+    font-weight: 600;
+    border: none;
+    border-radius: 12px;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    margin-bottom: 15px;
+  }
+  .btn-record {
+    background: #10b981;
+    color: white;
+  }
+  .btn-record:hover { background: #059669; transform: scale(1.02); }
+  .btn-stop {
+    background: #ef4444;
+    color: white;
+    display: none;
+  }
+  .btn-stop:hover { background: #dc2626; }
+  .btn-send {
+    background: #667eea;
+    color: white;
+    display: none;
+  }
+  .btn-send:hover { background: #5568d3; transform: scale(1.02); }
+  .btn-download {
+    background: #8b5cf6;
+    color: white;
+    display: none;
+    font-size: 16px;
+  }
+  .btn-download:hover { background: #7c3aed; transform: scale(1.02); }
+  .status {
+    text-align: center;
+    padding: 15px;
+    border-radius: 10px;
+    margin-top: 20px;
+    font-weight: 500;
+    display: none;
+  }
+  .status.recording { background: #fef3c7; color: #92400e; display: block; }
+  .status.ready { background: #d1fae5; color: #065f46; display: block; }
+  .status.sending { background: #dbeafe; color: #1e40af; display: block; }
+  .status.success { background: #d1fae5; color: #065f46; display: block; }
+  .status.error { background: #fee2e2; color: #991b1b; display: block; }
+  .audio-section {
+    margin-top: 20px;
+    padding: 15px;
+    background: #f8f9fa;
+    border-radius: 12px;
+    display: none;
+  }
+  .audio-section.show { display: block; }
+  audio {
+    width: 100%;
+    margin-bottom: 15px;
+    border-radius: 8px;
+    height: 54px;
+  }
+  .emoji { font-size: 24px; margin-right: 10px; }
+  footer {
+    margin-top: 30px;
+    text-align: center;
+    color: #999;
+    font-size: 14px;
+  }
+  @media (max-width: 600px) {
+    .container { padding: 25px 20px; }
+    h1 { font-size: 20px; }
+    .btn { padding: 15px; font-size: 16px; }
+    .question { font-size: 14px; padding: 15px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <h1>🎧 Reflexión del día</h1>
+  
+  <div class="question">
+    <strong>Preguntas para responder:</strong>
+    1. ¿Qué aprendiste hoy?<br>
+    2. ¿Qué te gustaría reforzar o practicar más?
+  </div>
+
+  <button id="btnRecord" class="btn btn-record">
+    <span class="emoji">🎤</span> Presiona para Grabar
+  </button>
+
+  <button id="btnStop" class="btn btn-stop">
+    <span class="emoji">⏹️</span> Detener Grabación
+  </button>
+
+  <div id="status" class="status"></div>
+  
+  <div id="audioSection" class="audio-section">
+    <audio id="audioPlayer" controls></audio>
+    <button id="btnDownload" class="btn btn-download">
+      <span class="emoji">💾</span> Descargar Audio
+    </button>
+    <button id="btnSend" class="btn btn-send">
+      <span class="emoji">📧</span> Enviar Respuesta
+    </button>
+  </div>
+
+  <footer>
+    Tus respuestas ayudan a mejorar tu aprendizaje 💜
+  </footer>
+</div>
+
+<script>
+let mediaRecorder;
+let audioChunks = [];
+let audioBlob = null;
+
+const btnRecord = document.getElementById('btnRecord');
+const btnStop = document.getElementById('btnStop');
+const btnSend = document.getElementById('btnSend');
+const btnDownload = document.getElementById('btnDownload');
+const status = document.getElementById('status');
+const audioPlayer = document.getElementById('audioPlayer');
+const audioSection = document.getElementById('audioSection');
+
+// Función para mostrar estado
+function showStatus(message, type) {
+  status.textContent = message;
+  status.className = 'status ' + type;
+}
+
+// PASO 1: GRABAR
+btnRecord.addEventListener('click', async () => {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    mediaRecorder = new MediaRecorder(stream);
+    audioChunks = [];
+
+    mediaRecorder.ondataavailable = (event) => {
+      audioChunks.push(event.data);
+    };
+
+    mediaRecorder.onstop = () => {
+      // Crear blob con el tipo de audio correcto
+      audioBlob = new Blob(audioChunks, { type: 'audio/webm' });
+      const audioUrl = URL.createObjectURL(audioBlob);
+      
+      // Mostrar reproductor de audio
+      audioPlayer.src = audioUrl;
+      audioSection.classList.add('show');
+      
+      // Mostrar botones
+      btnDownload.style.display = 'block';
+      btnSend.style.display = 'block';
+      btnRecord.style.display = 'block';
+      btnStop.style.display = 'none';
+      
+      showStatus('✅ Grabación lista. Escúchala, descárgala o envíala.', 'ready');
+    };
+
+    mediaRecorder.start();
+    showStatus('🎙️ Grabando... Habla con claridad.', 'recording');
+    btnRecord.style.display = 'none';
+    btnStop.style.display = 'block';
+    audioSection.classList.remove('show');
+
+  } catch (error) {
+    showStatus('❌ Error: No se pudo acceder al micrófono. Verifica los permisos.', 'error');
+    console.error(error);
+  }
+});
+
+// PASO 2: DETENER
+btnStop.addEventListener('click', () => {
+  if (mediaRecorder && mediaRecorder.state === 'recording') {
+    mediaRecorder.stop();
+    mediaRecorder.stream.getTracks().forEach(track => track.stop());
+    showStatus('⏳ Procesando tu grabación...', 'sending');
+  }
+});
+
+// PASO 3: DESCARGAR
+btnDownload.addEventListener('click', () => {
+  if (!audioBlob) {
+    showStatus('❌ No hay audio para descargar.', 'error');
+    return;
+  }
+  
+  const fecha = new Date();
+  const nombreArchivo = `reflexion_${fecha.getFullYear()}-${String(fecha.getMonth()+1).padStart(2,'0')}-${String(fecha.getDate()).padStart(2,'0')}_${fecha.getHours()}-${fecha.getMinutes()}.webm`;
+  
+  const url = URL.createObjectURL(audioBlob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = nombreArchivo;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  
+  showStatus('💾 Audio descargado correctamente. Ya lo tienes guardado.', 'success');
+});
+
+// PASO 4: ENVIAR
+btnSend.addEventListener('click', async () => {
+  if (!audioBlob) {
+    showStatus('❌ No hay audio para enviar. Graba primero.', 'error');
+    return;
+  }
+
+  showStatus('📤 Enviando tu respuesta por correo...', 'sending');
+  btnSend.disabled = true;
+  btnDownload.disabled = true;
+
+  try {
+    const formData = new FormData();
+    const fecha = new Date();
+    const fileName = `reflexion_${fecha.toISOString().slice(0,10)}_${Date.now()}.webm`;
+    
+    formData.append('audio', audioBlob, fileName);
+    formData.append('_subject', 'Nueva Reflexión del Día - Audio');
+    formData.append('fecha', fecha.toLocaleString('es-ES', { 
+      dateStyle: 'full', 
+      timeStyle: 'short' 
+    }));
+    formData.append('nombre_archivo', fileName);
+
+    // Endpoint de Formspree configurado
+    const response = await fetch('https://formspree.io/f/xnnonpyl', {
+      method: 'POST',
+      body: formData,
+      headers: {
+        'Accept': 'application/json'
+      }
+    });
+
+    if (response.ok) {
+      showStatus('✅ ¡Respuesta enviada! Gracias por compartir tu reflexión.', 'success');
+      btnSend.innerHTML = '<span class="emoji">✅</span> Enviado';
+      btnDownload.disabled = false;
+      
+      // Limpiar después de 4 segundos
+      setTimeout(() => {
+        location.reload();
+      }, 4000);
+    } else {
+      const errorData = await response.json();
+      console.error('Error Formspree:', errorData);
+      throw new Error(errorData.error || 'Error en el envío');
+    }
+
+  } catch (error) {
+    console.error('Error completo:', error);
+    showStatus('❌ Error al enviar. Descarga el audio y avísanos por WhatsApp.', 'error');
+    btnSend.disabled = false;
+    btnDownload.disabled = false;
+    btnSend.innerHTML = '<span class="emoji">🔄</span> Reintentar Envío';
+  }
+});
+</script>
+
+</body>
+</html>
+
